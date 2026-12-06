@@ -141,7 +141,7 @@ export default function (pi: ExtensionAPI) {
 				pendingImages.set(label, image);
 				// pasteToEditor — тот же путь вставки, что и у встроенного Ctrl+V:
 				// вставляет в курсор и гарантированно рисует в редакторе.
-				ctx.ui.pasteToEditor(label);
+				ctx.ui.pasteToEditor(`${label} `);
 			} catch (error) {
 				ctx.ui.notify(
 				`Не удалось вставить картинку: ${error instanceof Error ? error.message : String(error)}`,
@@ -194,7 +194,9 @@ export default function (pi: ExtensionAPI) {
 	// Как в opencode: вставленные пути картинок (Ctrl+V, @путь, перетаскивание)
 	// при отправке превращаются в настоящие image-вложения, а из текста убираются.
 	pi.on("input", async (event) => {
-		if (event.source === "extension") return { action: "continue" };
+		// Обработка тоже для extension-сообщений (голосовой ввод с метками [imageN]
+		// из поля ввода) — конвертация срабатывает только если метка реально есть
+		// в pendingImages или путь реально указывает на картинку.
 		if (!event.text) return { action: "continue" };
 		const { paths } = extractImagePaths(event.text);
 
