@@ -108,7 +108,7 @@ const pendingImages = new Map<string, { data: string; mimeType: string }>();
 export default function (pi: ExtensionAPI) {
 	// Ctrl+Shift+V: вставить картинку из буфера как короткий лейбл [imageN]
 	// (как в opencode). При отправке лейбл превратится в настоящее вложение.
-	pi.registerShortcut("ctrl+shift+v", {
+	const pasteHandler = {
 		description: "Вставить картинку из буфера обмена как [imageN]",
 		handler: async (ctx: any) => {
 			try {
@@ -128,12 +128,17 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify(`Картинка вставлена как ${label}. Отправьте сообщение.`, "info");
 			} catch (error) {
 				ctx.ui.notify(
-					`Не удалось вставить картинку: ${error instanceof Error ? error.message : String(error)}`,
-					"error",
-				);
+				`Не удалось вставить картинку: ${error instanceof Error ? error.message : String(error)}`,
+				"error",
+			);
 			}
 		},
-	});
+	};
+	// Alt+V пробрасывается терминалом в pi сразу (проверено по логам сырых
+	// последовательностей). Ctrl+Shift+V заработает после полного перезапуска
+	// Windows Terminal (там unbound в settings.json).
+	pi.registerShortcut("alt+v", pasteHandler);
+	pi.registerShortcut("ctrl+shift+v", pasteHandler);
 
 	const handler = async (args: string, ctx: any) => {
 		try {
