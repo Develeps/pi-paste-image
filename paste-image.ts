@@ -139,6 +139,8 @@ export default function (pi: ExtensionAPI) {
 	// Windows Terminal (там unbound в settings.json).
 	pi.registerShortcut("alt+v", pasteHandler);
 	pi.registerShortcut("ctrl+shift+v", pasteHandler);
+	// F2 — свободна и в WT (не занята по умолчанию), и в pi.
+	pi.registerShortcut("f2", pasteHandler);
 
 	const handler = async (args: string, ctx: any) => {
 		try {
