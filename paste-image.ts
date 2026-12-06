@@ -194,30 +194,35 @@ export default function (pi: ExtensionAPI) {
 	pi.on("input", async (event) => {
 		if (event.source === "extension") return { action: "continue" };
 		if (!event.text) return { action: "continue" };
-		const { cleaned: pathCleaned, paths } = extractImagePaths(event.text);
+		const { paths } = extractImagePaths(event.text);
 
-		// Лейблы [imageN], вставленные через Ctrl+Shift+V
 		const attached = [...(event.images ?? [])];
-		let cleaned = pathCleaned;
-		let hadLabels = false;
-		for (const m of event.text.matchAll(/\[image(\d+)\]/g)) {
+		let cleaned = event.text;
+		let hadImages = false;
+		// Лейблы [imageN] (F2/Alt+V/Ctrl+Shift+V) ОСТАЮТСЯ в тексте —
+		// они видны в чате как маркеры картинок (как в opencode).
+		let maxLabel = 0;
+		for (const m of cleaned.matchAll(/\[image(\d+)\]/g)) {
+			maxLabel = Math.max(maxLabel, parseInt(m[1], 10));
 			const img = pendingImages.get(m[0]);
 			if (img) {
 				attached.push({ type: "image", data: img.data, mimeType: img.mimeType });
 				pendingImages.delete(m[0]);
-				cleaned = cleaned.replace(m[0], " ");
-				hadLabels = true;
+				hadImages = true;
 			}
 		}
-
-		if (paths.length === 0 && !hadLabels) return { action: "continue" };
-		try {
-			const fileImages = await Promise.all(paths.map((p) => fileImageToBase64(p)));
-			const images = [...attached, ...fileImages.map((img) => ({ type: "image" as const, ...img }))];
-			const text = cleaned.replace(/[ \t]{2,}/g, " ").trim();
-			return { action: "transform", text: text || "Посмотри прикреплённые картинки.", images };
-		} catch {
-			return { action: "continue" };
+		// Пути к картинкам (перетаскивание, вставка) заменяем на чипы [imageN]
+		for (const p of paths) {
+			maxLabel += 1;
+			const fileImage = await fileImageToBase64(p);
+			attached.push({ type: "image", data: fileImage.data, mimeType: fileImage.mimeType });
+			const escaped = p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+			cleaned = cleaned.replace(new RegExp(`["']?${escaped}["']?\\s*`, "gi"), `[image${maxLabel}] `);
+			hadImages = true;
 		}
+
+		if (!hadImages && paths.length === 0) return { action: "continue" };
+		const text = cleaned.replace(/[ \t]{2,}/g, " ").trim();
+		return { action: "transform", text: text || "Посмотри прикреплённые картинки.", images: attached };
 	});
 }
