@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 
 // Папка резервных копий вставленных картинок: если image-вложение
 // потеряется при доставке модели, агент дочитает картинку отсюда.
@@ -83,7 +84,7 @@ async function fileImageToBase64(filePath: string): Promise<{ data: string; mime
 	return { data: Buffer.from(data).toString("base64"), mimeType };
 }
 
-async function clipboardImageToBase64(): Promise<{ data: string; mimeType: string } | null> {
+async function clipboardImageToBase64(): Promise<{ data: string; mimeType: string; file: string } | null> {
 	const clipboard = getNativeClipboard();
 	const bytes = await clipboard.getImage();
 	if (!bytes || bytes.length === 0) return null;
@@ -106,14 +107,16 @@ async function clipboardImageToBase64(): Promise<{ data: string; mimeType: strin
 
 	const base64 = Buffer.from(data).toString("base64");
 	// Резервная копия на диске: если image-вложение потеряется при доставке,
-	// агент дочитает картинку отсюда.
+	// агент дочитает картинку отсюда. Путь также используется для кликабельной ссылки.
+	let file = "";
 	try {
 		fs.mkdirSync(PASTE_DIR, { recursive: true });
-		fs.writeFileSync(path.join(PASTE_DIR, `${Date.now()}.png`), Buffer.from(data));
+		file = path.join(PASTE_DIR, `${Date.now()}.png`);
+		fs.writeFileSync(file, Buffer.from(data));
 	} catch {
 		/* не критично */
 	}
-	return { data: base64, mimeType };
+	return { data: base64, mimeType, file };
 }
 
 /** Картинки, вставленные через Ctrl+Shift+V: label `[imageN]` -> данные. */
@@ -139,7 +142,6 @@ export default function (pi: ExtensionAPI) {
 				// pasteToEditor — тот же путь вставки, что и у встроенного Ctrl+V:
 				// вставляет в курсор и гарантированно рисует в редакторе.
 				ctx.ui.pasteToEditor(label);
-				ctx.ui.notify(`Картинка вставлена как ${label}. Отправьте сообщение.`, "info");
 			} catch (error) {
 				ctx.ui.notify(
 				`Не удалось вставить картинку: ${error instanceof Error ? error.message : String(error)}`,
@@ -199,25 +201,34 @@ export default function (pi: ExtensionAPI) {
 		const attached = [...(event.images ?? [])];
 		let cleaned = event.text;
 		let hadImages = false;
-		// Лейблы [imageN] (F2/Alt+V/Ctrl+Shift+V) ОСТАЮТСЯ в тексте —
-		// они видны в чате как маркеры картинок (как в opencode).
+		// Лейблы [imageN] (F2/Alt+V/Ctrl+Shift+V) остаются в тексте как
+		// кликабельные цветные markdown-ссылки на файл картинки.
 		let maxLabel = 0;
 		for (const m of cleaned.matchAll(/\[image(\d+)\]/g)) {
 			maxLabel = Math.max(maxLabel, parseInt(m[1], 10));
 			const img = pendingImages.get(m[0]);
 			if (img) {
 				attached.push({ type: "image", data: img.data, mimeType: img.mimeType });
+				if (img.file) {
+					cleaned = cleaned.replace(
+						m[0],
+						`[\\${m[0].slice(1, -1)}\\](${pathToFileURL(img.file).href})`,
+					);
+				}
 				pendingImages.delete(m[0]);
 				hadImages = true;
 			}
 		}
-		// Пути к картинкам (перетаскивание, вставка) заменяем на чипы [imageN]
+		// Пути к картинкам (перетаскивание, вставка) заменяем на кликабельные чипы [imageN]
 		for (const p of paths) {
 			maxLabel += 1;
 			const fileImage = await fileImageToBase64(p);
 			attached.push({ type: "image", data: fileImage.data, mimeType: fileImage.mimeType });
 			const escaped = p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-			cleaned = cleaned.replace(new RegExp(`["']?${escaped}["']?\\s*`, "gi"), `[image${maxLabel}] `);
+			cleaned = cleaned.replace(
+				new RegExp(`["']?${escaped}["']?\\s*`, "gi"),
+				`[\\image${maxLabel}\\](${pathToFileURL(p).href})`,
+			);
 			hadImages = true;
 		}
 
