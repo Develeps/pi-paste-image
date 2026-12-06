@@ -210,9 +210,11 @@ export default function (pi: ExtensionAPI) {
 			if (img) {
 				attached.push({ type: "image", data: img.data, mimeType: img.mimeType });
 				if (img.file) {
+					// Чистый markdown-линк без экранирования: в чате виден только
+					// короткий лейбл (цветной, кликабельный), URL скрыт внутри.
 					cleaned = cleaned.replace(
 						m[0],
-						`[\\${m[0].slice(1, -1)}\\](${pathToFileURL(img.file).href})`,
+						`[${m[0].slice(1, -1)}](${pathToFileURL(img.file).href})`,
 					);
 				}
 				pendingImages.delete(m[0]);
@@ -227,7 +229,7 @@ export default function (pi: ExtensionAPI) {
 			const escaped = p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 			cleaned = cleaned.replace(
 				new RegExp(`["']?${escaped}["']?\\s*`, "gi"),
-				`[\\image${maxLabel}\\](${pathToFileURL(p).href})`,
+				`[image${maxLabel}](${pathToFileURL(p).href})`,
 			);
 			hadImages = true;
 		}
