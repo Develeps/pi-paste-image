@@ -122,7 +122,9 @@ export default function (pi: ExtensionAPI) {
 				const n = used.length ? Math.max(...used) + 1 : 1;
 				const label = `[image${n}]`;
 				pendingImages.set(label, image);
-				ctx.ui.setEditorText(current ? `${current} ${label}` : label);
+				// pasteToEditor — тот же путь вставки, что и у встроенного Ctrl+V:
+				// вставляет в курсор и гарантированно рисует в редакторе.
+				ctx.ui.pasteToEditor(label);
 				ctx.ui.notify(`Картинка вставлена как ${label}. Отправьте сообщение.`, "info");
 			} catch (error) {
 				ctx.ui.notify(
