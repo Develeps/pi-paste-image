@@ -12,7 +12,12 @@ import { type ExtensionAPI, getPackageDir } from "@earendil-works/pi-coding-agen
 import { getNativeClipboard } from "@earendil-works/pi-tui";
 import { createRequire } from "node:module";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
+
+// Папка резервных копий вставленных картинок: если image-вложение
+// потеряется при доставке модели, агент дочитает картинку отсюда.
+const PASTE_DIR = path.join(os.homedir(), ".pi", "agent", "tmp", "paste-images");
 
 const require = createRequire(import.meta.url);
 
@@ -99,7 +104,16 @@ async function clipboardImageToBase64(): Promise<{ data: string; mimeType: strin
 		mimeType = "image/png";
 	}
 
-	return { data: Buffer.from(data).toString("base64"), mimeType };
+	const base64 = Buffer.from(data).toString("base64");
+	// Резервная копия на диске: если image-вложение потеряется при доставке,
+	// агент дочитает картинку отсюда.
+	try {
+		fs.mkdirSync(PASTE_DIR, { recursive: true });
+		fs.writeFileSync(path.join(PASTE_DIR, `${Date.now()}.png`), Buffer.from(data));
+	} catch {
+		/* не критично */
+	}
+	return { data: base64, mimeType };
 }
 
 /** Картинки, вставленные через Ctrl+Shift+V: label `[imageN]` -> данные. */
